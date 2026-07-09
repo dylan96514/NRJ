@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 0 — Audio capture spike
-**Current issue:** P0-2 (in progress)
+**Current issue:** P0-3 (in progress)
 
 | Phase | Status |
 |---|---|
@@ -32,7 +32,7 @@
       cadence. Tap at native format → AVAudioConverter. Bounded writer thread (drop-oldest)
       keeps the audio callback off blocking stdout. stderr protocol: `INFO/WARN/ERR <code>: …`.
       `make verify-p0` = build + 7 unit tests + 3s live-mic smoke)
-- [ ] P0-2: Add system audio via ScreenCaptureKit as second tagged channel
+- [x] P0-2: Add system audio via ScreenCaptureKit as second tagged channel
       - [x] SampleBufferPcm: CMSampleBuffer→AVAudioPCMBuffer extraction helper + 4 unit tests
             (2026-07-09; copies via CMSampleBufferCopyPCMDataIntoAudioBufferList, rejects
             non-linear-PCM, nil on zero frames. Downsampler is built per stream from the
@@ -45,9 +45,9 @@
       - [x] Dual-channel smoke: verify-p0-smoke.mjs loops afplay during the 3s window,
             walks interleaved 0x01/0x02 frames per channel, requires 0x02 present AND
             non-silent; permission-shaped failures print the exact fix (2026-07-09)
-      - [ ] PENDING green `make verify-p0`: needs Screen & System Audio Recording
-            granted to the terminal (System Settings → Privacy & Security) + terminal
-            relaunch. Denial path verified live; happy path blocked on the grant.
+      - [x] Green `make verify-p0` (2026-07-09, after Screen & System Audio Recording
+            grant + terminal relaunch): 11 unit tests pass; smoke = mic 31 frames
+            (~3.09s) + system 147 frames (~2.94s, non-silent), clean drain + exit.
 - [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
