@@ -1,0 +1,7 @@
+.env
+node_modules/
+dist/
+*.wav
+!fixtures/*.wav
+.DS_Store
+helpers/AudioCapture/.build/
