@@ -37,6 +37,11 @@
             (2026-07-09; copies via CMSampleBufferCopyPCMDataIntoAudioBufferList, rejects
             non-linear-PCM, nil on zero frames. Downsampler is built per stream from the
             ACTUAL delivered format — SCStream is asked for 16k/1ch but not trusted)
+      - [x] SystemAudioCapture (SCStream, audio-only: no .screen output, 2×2/1fps video,
+            excludesCurrentProcessAudio=true) + main.swift wiring: two producers, one
+            FrameWriter. New fail-loud codes: system_capture_permission (TCC, verified
+            live: SCStreamError -3801 → ERR + exit 1, mic unaffected),
+            system_capture_start_failed, system_capture_stopped (2026-07-09)
 - [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
