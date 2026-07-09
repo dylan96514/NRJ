@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 0 — Audio capture spike
-**Current issue:** P0-1 (not started)
+**Current issue:** P0-2 (not started)
 
 | Phase | Status |
 |---|---|
@@ -26,7 +26,12 @@
 ## Issue log
 
 ### Phase 0
-- [ ] P0-1: Swift CLI skeleton — capture mic via AVAudioEngine, write framed PCM to stdout
+- [x] P0-1: Swift CLI skeleton — capture mic via AVAudioEngine, write framed PCM to stdout
+      (2026-07-09; `helpers/AudioCapture/` SPM package: AudioCaptureCore lib + audio-capture bin.
+      Frame = 1-byte tag + UInt32 **little-endian** length + 16kHz mono s16le payload, ~100ms
+      cadence. Tap at native format → AVAudioConverter. Bounded writer thread (drop-oldest)
+      keeps the audio callback off blocking stdout. stderr protocol: `INFO/WARN/ERR <code>: …`.
+      `make verify-p0` = build + 7 unit tests + 3s live-mic smoke)
 - [ ] P0-2: Add system audio via ScreenCaptureKit as second tagged channel
 - [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
@@ -40,4 +45,6 @@ _(issues defined when phase starts)_
 - Calendar support beyond Google (n/a for now)
 
 ## Notes for future sessions
-_(anything a fresh session must know that isn't in CLAUDE.md)_
+- First mic access after (re)build pays TCC-grant + audio-HAL warm-up latency (~seconds of
+  missing frames); the smoke test therefore starts its clock at the first received frame.
+  The Electron session manager should expect the same on first spawn.
