@@ -10,6 +10,8 @@ build-audio:
 test-audio:
 	cd helpers/AudioCapture && swift test
 
-# Runs the real mic for ~3s; needs mic permission on this machine.
+# Runs mic + system audio for ~3s and plays a short sound (afplay) to prove the
+# 0x02 channel. Needs Microphone AND Screen & System Audio Recording permission
+# for the terminal running this (the latter: System Settings + terminal relaunch).
 smoke-audio: build-audio
 	node scripts/verify-p0-smoke.mjs

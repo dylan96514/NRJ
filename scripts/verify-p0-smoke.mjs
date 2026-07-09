@@ -1,18 +1,46 @@
 #!/usr/bin/env node
-// P0 smoke test: run audio-capture against the real mic for ~3s and validate
-// that stdout is a well-formed frame stream (see FrameCodec.swift for the format).
-// Requires mic permission for the terminal this runs under.
+// P0 smoke test: run audio-capture for ~3s and validate that stdout is a
+// well-formed dual-channel frame stream (see FrameCodec.swift for the format):
+// mic (0x01) from the real microphone, system audio (0x02) driven by afplay
+// looping a short system sound so the channel provably carries real audio.
+// Requires Microphone AND Screen & System Audio Recording permission for the
+// terminal (host app) this runs under — the latter has no programmatic request:
+// first grant needs System Settings + a terminal relaunch (P0-3 adds UX).
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(
   new URL('../helpers/AudioCapture/.build/debug/audio-capture', import.meta.url),
 );
+const SOUND = '/System/Library/Sounds/Submarine.aiff';
 const DURATION_MS = 3000;
 const BYTES_PER_SECOND = 16000 * 2; // 16kHz mono s16le
 
 const child = spawn(BIN, [], { stdio: ['ignore', 'pipe', 'inherit'] });
 const chunks = [];
+
+// afplay loop: keeps sound playing for the whole capture window so 0x02 has
+// non-silent content regardless of where SCStream's async start lands in it.
+let playing = false;
+let player = null;
+function startPlaybackLoop() {
+  playing = true;
+  const playNext = () => {
+    if (!playing) return;
+    player = spawn('afplay', [SOUND], { stdio: 'ignore' });
+    player.on('exit', playNext);
+    player.on('error', () => {
+      playing = false;
+      console.error('WARN: could not spawn afplay; 0x02 non-silence check may fail');
+    });
+  };
+  playNext();
+}
+function stopPlayback() {
+  playing = false;
+  if (player) player.kill('SIGKILL');
+}
+
 // First mic access pays TCC-grant + audio-HAL spin-up latency, so the capture
 // clock starts at the first frame, not at spawn. The outer timer catches the
 // no-audio-at-all case.
@@ -24,6 +52,7 @@ let killTimer = setTimeout(() => {
 child.stdout.on('data', (chunk) => {
   if (chunks.length === 0) {
     clearTimeout(killTimer);
+    startPlaybackLoop();
     killTimer = setTimeout(() => child.kill('SIGTERM'), DURATION_MS);
   }
   chunks.push(chunk);
@@ -34,6 +63,7 @@ child.on('error', (err) => {
 });
 
 child.on('close', (code, signal) => {
+  stopPlayback();
   const buf = Buffer.concat(chunks);
   const errors = [];
 
@@ -41,10 +71,11 @@ child.on('close', (code, signal) => {
     errors.push(`exited code=${code} signal=${signal} (expected clean exit 0 on SIGTERM)`);
   }
 
+  const channels = {
+    0x01: { name: 'mic', frames: 0, payloadBytes: 0, allZero: true },
+    0x02: { name: 'system', frames: 0, payloadBytes: 0, allZero: true },
+  };
   let offset = 0;
-  let frames = 0;
-  let payloadBytes = 0;
-  let allZero = true;
   while (offset < buf.length) {
     if (offset + 5 > buf.length) {
       errors.push(`truncated frame header at byte ${offset}`);
@@ -52,8 +83,9 @@ child.on('close', (code, signal) => {
     }
     const tag = buf[offset];
     const length = buf.readUInt32LE(offset + 1);
-    if (tag !== 0x01) {
-      errors.push(`unexpected channel tag 0x${tag.toString(16)} at byte ${offset} (P0-1 is mic-only)`);
+    const channel = channels[tag];
+    if (!channel) {
+      errors.push(`unexpected channel tag 0x${tag.toString(16)} at byte ${offset}`);
       break;
     }
     if (length === 0 || length % 2 !== 0 || length > 1_000_000) {
@@ -64,25 +96,37 @@ child.on('close', (code, signal) => {
       errors.push(`truncated payload at byte ${offset} — writer did not drain on shutdown`);
       break;
     }
-    if (allZero) {
-      allZero = buf.subarray(offset + 5, offset + 5 + length).every((b) => b === 0);
+    if (channel.allZero) {
+      channel.allZero = buf.subarray(offset + 5, offset + 5 + length).every((b) => b === 0);
     }
-    frames += 1;
-    payloadBytes += length;
+    channel.frames += 1;
+    channel.payloadBytes += length;
     offset += 5 + length;
   }
 
-  const seconds = payloadBytes / BYTES_PER_SECOND;
-  if (frames < 20) {
-    errors.push(`only ${frames} frames in ${DURATION_MS}ms (expected ~30 at 100ms cadence)`);
+  const mic = channels[0x01];
+  const system = channels[0x02];
+  const micSeconds = mic.payloadBytes / BYTES_PER_SECOND;
+  if (mic.frames < 20) {
+    errors.push(`only ${mic.frames} mic frames in ${DURATION_MS}ms (expected ~30 at 100ms cadence)`);
   }
-  if (seconds < 2 || seconds > 4) {
-    errors.push(`payload covers ${seconds.toFixed(2)}s of audio (expected ~3s)`);
+  if (micSeconds < 2 || micSeconds > 4) {
+    errors.push(`mic payload covers ${micSeconds.toFixed(2)}s of audio (expected ~3s)`);
   }
-  if (frames > 0 && allZero) {
+  if (mic.frames > 0 && mic.allZero) {
     errors.push(
-      'every sample is exactly zero — mic permission is likely denied for this terminal ' +
+      'every mic sample is exactly zero — mic permission is likely denied for this terminal ' +
         '(System Settings → Privacy & Security → Microphone). Permission UX lands in P0-3.',
+    );
+  }
+  if (system.frames === 0 || system.allZero) {
+    errors.push(
+      (system.frames === 0
+        ? 'no system-audio (0x02) frames at all'
+        : 'every system-audio (0x02) sample is exactly zero despite afplay playing') +
+        ' — Screen & System Audio Recording permission for this terminal is the usual cause ' +
+        '(System Settings → Privacy & Security → Screen & System Audio Recording; first grant ' +
+        'needs a terminal relaunch, and grants are per host app). Permission UX lands in P0-3.',
     );
   }
 
@@ -90,7 +134,10 @@ child.on('close', (code, signal) => {
     console.error(`FAIL: ${errors.join('; ')}`);
     process.exit(1);
   }
+  const systemSeconds = system.payloadBytes / BYTES_PER_SECOND;
   console.log(
-    `OK: ${frames} frames, ${payloadBytes} payload bytes (~${seconds.toFixed(2)}s @16kHz mono s16le), clean drain + exit`,
+    `OK: mic ${mic.frames} frames (~${micSeconds.toFixed(2)}s), ` +
+      `system ${system.frames} frames (~${systemSeconds.toFixed(2)}s, non-silent), ` +
+      `interleaved @16kHz mono s16le, clean drain + exit`,
   );
 });

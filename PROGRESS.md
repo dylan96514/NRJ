@@ -42,6 +42,12 @@
             FrameWriter. New fail-loud codes: system_capture_permission (TCC, verified
             live: SCStreamError -3801 → ERR + exit 1, mic unaffected),
             system_capture_start_failed, system_capture_stopped (2026-07-09)
+      - [x] Dual-channel smoke: verify-p0-smoke.mjs loops afplay during the 3s window,
+            walks interleaved 0x01/0x02 frames per channel, requires 0x02 present AND
+            non-silent; permission-shaped failures print the exact fix (2026-07-09)
+      - [ ] PENDING green `make verify-p0`: needs Screen & System Audio Recording
+            granted to the terminal (System Settings → Privacy & Security) + terminal
+            relaunch. Denial path verified live; happy path blocked on the grant.
 - [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
@@ -57,3 +63,10 @@ _(issues defined when phase starts)_
 - First mic access after (re)build pays TCC-grant + audio-HAL warm-up latency (~seconds of
   missing frames); the smoke test therefore starts its clock at the first received frame.
   The Electron session manager should expect the same on first spawn.
+- Screen & System Audio Recording TCC has NO programmatic request API and is granted
+  per HOST app: the terminal's grant does not cover the future Electron app — it will
+  need its own grant (and likely a relaunch) on first run. Denial surfaces as
+  SCStreamError -3801 → `ERR system_capture_permission:` + exit 1 (P0-3 adds the UX).
+- SCStream is configured audio-only (no .screen output, 2×2 @1fps video); it's asked
+  for 16kHz/1ch but the downsampler is built from the first buffer's actual format, so
+  an OS that ignores the request still comes out right.
