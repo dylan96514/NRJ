@@ -67,6 +67,28 @@
       is a 4-case switch. System-denial branch was live-verified in P0-2 and is
       unchanged except message text.)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
+      - [x] `--to-wav <prefix>` on the binary (2026-07-09): mirrors each channel to
+            <prefix>-mic.wav / <prefix>-system.wav (16kHz mono s16le, header patched
+            on finish) while the framed stdout stream flows unchanged. Implemented as
+            a FrameWriter `tee` on the writer thread, so the WAV sees exactly the
+            frames the stream consumer saw (drops excluded from both alike); sinks
+            finalized on SIGINT/SIGTERM and on writer failure. Auto-decisions:
+            (a) flag on the Swift binary, not a Node demux script — no Node dep for
+            the phase-end manual check, and a WAV sink is still "capture + frame +
+            write", not business logic; (b) fixed latent FrameWriter race at root:
+            finish() could return while the final popped frame was still being
+            written/teed (now tracked as in-flight) — pre-existing bug, would have
+            truncated tails under unlucky timing; (c) FLIPPED .gitignore: removed
+            `!fixtures/*.wav` (fixtures were slated to be committed — repo is public
+            and fixtures are Dylan's voice, so now NO .wav is ever committed;
+            committed fixtures/README.md documents the expected local-only files).
+            Downstream: P1 bake-off tooling must degrade gracefully when fixtures
+            are absent (fresh clones won't have them). Verified: `make verify-p0`
+            green — 15 unit tests (+3 WavFileWriter incl. AVAudioFile read-back,
+            +1 tee ordering), smoke now runs --to-wav on every pass and requires
+            the WAV data chunks to byte-match the streamed payloads per channel.
+      - [ ] Record the 3 fixtures (Dylan, manual): korean.wav, english.wav,
+            mixed.wav per fixtures/README.md — commands provided in session.
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
 
 ### Phase 1

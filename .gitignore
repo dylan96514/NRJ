@@ -1,7 +1,8 @@
 .env
 node_modules/
 dist/
+# Public repo: NO audio ever gets committed — fixtures are Dylan's voice and
+# live only on his machine (see fixtures/README.md).
 *.wav
-!fixtures/*.wav
 .DS_Store
 helpers/AudioCapture/.build/

@@ -13,13 +13,19 @@ public final class FrameWriter {
     private let fd: Int32
     private let maxPendingFrames: Int
     private let condition = NSCondition()
-    private var pending: [Data] = []
+    private var pending: [(channel: Channel, payload: Data)] = []
+    private var inFlight = false
     private var finished = false
     private var failed = false
     public private(set) var droppedFrames = 0
 
     /// Called (on the writer thread) if a write fails terminally, e.g. the reader died.
     public var onFailure: ((WriteError) -> Void)?
+
+    /// Called (on the writer thread) with each payload after its frame is flushed;
+    /// --to-wav hangs the WAV mirror here. Dropped frames skip the tee too, so the
+    /// WAV stays in sync with what the stream consumer saw.
+    public var tee: ((Channel, Data) -> Void)?
 
     /// 256 frames at ~100ms each ≈ 25s of backlog before dropping — a reader that
     /// far behind is effectively gone.
@@ -35,7 +41,6 @@ public final class FrameWriter {
     }
 
     public func enqueue(channel: Channel, payload: Data) {
-        let frame = FrameCodec.encodeFrame(channel: channel, payload: payload)
         condition.lock()
         defer { condition.unlock() }
         if finished || failed { return }
@@ -46,17 +51,19 @@ public final class FrameWriter {
                 Log.warn("writer backlog full; dropped \(droppedFrames) frame(s) so far")
             }
         }
-        pending.append(frame)
+        pending.append((channel, payload))
         condition.signal()
     }
 
-    /// Blocks until every pending frame is flushed, then stops the writer thread.
-    /// Call on shutdown so the tail of the recording is never lost.
+    /// Blocks until every pending frame is flushed (including the one the drain
+    /// loop already popped — it counts as in-flight until its write and tee have
+    /// completed), then stops the writer thread. Call on shutdown so the tail of
+    /// the recording is never lost.
     public func finish() {
         condition.lock()
         finished = true
         condition.broadcast()
-        while !pending.isEmpty && !failed {
+        while (!pending.isEmpty || inFlight) && !failed {
             condition.wait()
         }
         condition.unlock()
@@ -72,14 +79,17 @@ public final class FrameWriter {
                 condition.unlock()
                 return
             }
-            let frame = pending.removeFirst()
+            let (channel, payload) = pending.removeFirst()
+            inFlight = true
             condition.unlock()
 
             do {
-                try writeFully(frame)
+                try writeFully(FrameCodec.encodeFrame(channel: channel, payload: payload))
+                tee?(channel, payload)
             } catch let error as WriteError {
                 condition.lock()
                 failed = true
+                inFlight = false
                 pending.removeAll()
                 condition.broadcast()
                 condition.unlock()
@@ -90,6 +100,7 @@ public final class FrameWriter {
             }
 
             condition.lock()
+            inFlight = false
             if pending.isEmpty { condition.broadcast() }
             condition.unlock()
         }

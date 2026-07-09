@@ -27,6 +27,31 @@ final class FrameWriterTests: XCTestCase {
         XCTAssertEqual(writer.droppedFrames, 0)
     }
 
+    func testTeeSeesEveryPayloadBeforeFinishReturns() throws {
+        var fds: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&fds), 0)
+        defer { close(fds[0]); close(fds[1]) }
+
+        let writer = FrameWriter(fd: fds[1])
+        // Tee runs on the writer thread; finish() must not return until the
+        // in-flight frame's tee has completed, so no lock is needed here.
+        var teed: [(Channel, Data)] = []
+        writer.tee = { channel, payload in teed.append((channel, payload)) }
+        writer.start()
+
+        let micPayload = Data(repeating: 0x11, count: 320)
+        let systemPayload = Data(repeating: 0x22, count: 320)
+        writer.enqueue(channel: .mic, payload: micPayload)
+        writer.enqueue(channel: .system, payload: systemPayload)
+        writer.finish()
+
+        XCTAssertEqual(teed.count, 2)
+        XCTAssertEqual(teed[0].0, .mic)
+        XCTAssertEqual(teed[0].1, micPayload)
+        XCTAssertEqual(teed[1].0, .system)
+        XCTAssertEqual(teed[1].1, systemPayload)
+    }
+
     func testBoundedBacklogDropsOldestInsteadOfGrowing() throws {
         var fds: [Int32] = [0, 0]
         XCTAssertEqual(pipe(&fds), 0)

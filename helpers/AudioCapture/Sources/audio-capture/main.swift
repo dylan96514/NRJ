@@ -13,6 +13,48 @@ import Foundation
 signal(SIGPIPE, SIG_IGN)
 
 let writer = FrameWriter()
+
+// --to-wav <prefix>: debug/fixture mirror — each channel also lands in
+// <prefix>-mic.wav / <prefix>-system.wav (16kHz mono s16le). The framed stdout
+// stream is unchanged; redirect it to /dev/null when only the WAVs matter.
+var wavSinks: [Channel: WavFileWriter] = [:]
+if let flagIndex = CommandLine.arguments.firstIndex(of: "--to-wav") {
+    guard flagIndex + 1 < CommandLine.arguments.count else {
+        Log.error(code: "bad_arguments", "--to-wav requires a path prefix, e.g. --to-wav fixtures/korean")
+        exit(2)
+    }
+    let prefix = CommandLine.arguments[flagIndex + 1]
+    do {
+        wavSinks[.mic] = try WavFileWriter(url: URL(fileURLWithPath: prefix + "-mic.wav"))
+        wavSinks[.system] = try WavFileWriter(url: URL(fileURLWithPath: prefix + "-system.wav"))
+    } catch {
+        Log.error(code: "wav_create_failed", "\(error)")
+        exit(2)
+    }
+    writer.tee = { channel, payload in
+        guard let sink = wavSinks[channel] else { return }
+        do {
+            try sink.append(payload)
+        } catch {
+            // Disk-level failure (e.g. full): drop this sink, keep capturing.
+            wavSinks[channel] = nil
+            Log.warn("wav append failed for \(channel), abandoning that file: \(error)")
+        }
+    }
+    Log.info("mirroring channels to \(prefix)-mic.wav / \(prefix)-system.wav")
+}
+
+func finalizeWavSinks() {
+    for (channel, sink) in wavSinks {
+        do {
+            try sink.finish()
+        } catch {
+            Log.warn("wav finalize failed for \(channel): \(error)")
+        }
+    }
+    wavSinks.removeAll()
+}
+
 writer.onFailure = { error in
     switch error {
     case .brokenPipe:
@@ -20,6 +62,7 @@ writer.onFailure = { error in
     case .posix(let code):
         Log.error(code: "stdout_write_failed", "errno=\(code)")
     }
+    finalizeWavSinks()
     exit(1)
 }
 writer.start()
@@ -78,7 +121,8 @@ func installShutdownHandler(_ signalNumber: Int32) -> DispatchSourceSignal {
         Log.info("shutting down, flushing pending frames")
         capture.stop()
         systemCapture.stop()
-        writer.finish()
+        writer.finish() // drains the tee too, so the WAVs get every frame
+        finalizeWavSinks()
         exit(0)
     }
     source.resume()

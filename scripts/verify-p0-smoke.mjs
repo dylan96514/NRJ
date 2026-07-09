@@ -11,6 +11,9 @@
 // frame content are backstops.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const BIN = fileURLToPath(
   new URL('../helpers/AudioCapture/.build/debug/audio-capture', import.meta.url),
@@ -19,7 +22,12 @@ const SOUND = '/System/Library/Sounds/Submarine.aiff';
 const DURATION_MS = 3000;
 const BYTES_PER_SECOND = 16000 * 2; // 16kHz mono s16le
 
-const child = spawn(BIN, [], { stdio: ['ignore', 'pipe', 'inherit'] });
+// --to-wav is exercised on every smoke run: the WAV mirror of each channel must
+// byte-match the payloads that came over the frame stream.
+const wavDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nrj-smoke-'));
+const wavPrefix = path.join(wavDir, 'smoke');
+
+const child = spawn(BIN, ['--to-wav', wavPrefix], { stdio: ['ignore', 'pipe', 'inherit'] });
 const chunks = [];
 
 // afplay loop: keeps sound playing for the whole capture window so 0x02 has
@@ -133,6 +141,11 @@ child.on('close', (code, signal) => {
     );
   }
 
+  for (const [suffix, channel] of [['mic', mic], ['system', system]]) {
+    errors.push(...validateWav(`${wavPrefix}-${suffix}.wav`, channel));
+  }
+  fs.rmSync(wavDir, { recursive: true, force: true });
+
   if (errors.length > 0) {
     console.error(`FAIL: ${errors.join('; ')}`);
     process.exit(1);
@@ -141,6 +154,31 @@ child.on('close', (code, signal) => {
   console.log(
     `OK: mic ${mic.frames} frames (~${micSeconds.toFixed(2)}s), ` +
       `system ${system.frames} frames (~${systemSeconds.toFixed(2)}s, non-silent), ` +
-      `interleaved @16kHz mono s16le, clean drain + exit`,
+      `interleaved @16kHz mono s16le, WAV mirrors byte-match, clean drain + exit`,
   );
 });
+
+// A --to-wav file must be a valid 16kHz mono s16le WAV whose data chunk is
+// exactly the payload bytes the frame stream carried for that channel.
+function validateWav(file, channel) {
+  let wav;
+  try {
+    wav = fs.readFileSync(file);
+  } catch {
+    return [`--to-wav did not produce ${file}`];
+  }
+  const errors = [];
+  if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') {
+    return [`${file} is not a WAV (${wav.length} bytes)`];
+  }
+  if (wav.readUInt32LE(24) !== 16000) errors.push(`${file} sample rate ${wav.readUInt32LE(24)} (expected 16000)`);
+  if (wav.readUInt16LE(22) !== 1) errors.push(`${file} has ${wav.readUInt16LE(22)} channels (expected mono)`);
+  const dataSize = wav.readUInt32LE(40);
+  if (dataSize !== channel.payloadBytes) {
+    errors.push(`${file} data chunk ${dataSize}B != streamed ${channel.name} payload ${channel.payloadBytes}B`);
+  }
+  if (wav.length !== 44 + dataSize) {
+    errors.push(`${file} is ${wav.length}B, expected 44 + ${dataSize}`);
+  }
+  return errors;
+}
