@@ -247,14 +247,26 @@ verification Dylan performs before the next phase starts.
 
 ## Working conventions (how Claude Code should operate in this repo)
 
-- **SMALL CHANGE approach**: one issue at a time. Number issues. For non-trivial decisions
-  present 2–3 lettered options with the recommended one first, and ask before proceeding.
+- **One issue at a time**, numbered. Plan internally, then implement immediately — no
+  waiting for approval on individual issues or option picks. Choose the option you would
+  have recommended and proceed.
+- **After each completed issue, post a SUMMARY OF CHANGES**: what was decided (including
+  options considered and why the pick), what was built, files touched, test/verify status,
+  and anything that deviates from CLAUDE.md or has downstream consequences. Keep it
+  skimmable — Dylan stays in the loop by reading these, not by pre-approving.
+- **Record every auto-taken decision and its rationale in PROGRESS.md** as before. The
+  ledger must be complete enough that Dylan (or a fresh session) can audit any choice
+  after the fact.
+- **Still self-check before presenting**: run the current phase's `make verify-pN` target
+  (or at minimum the build + existing tests) and re-read the diff against this file's
+  conventions before posting the summary. Never present unverified work.
+- **Exceptions that still pause for Dylan**: (1) phase-end verification — the ✅ manual
+  checks remain his; (2) the Phase 1 ASR bake-off decision; (3) anything that would
+  contradict a locked decision in CLAUDE.md or add scope — challenge it and wait, don't
+  silently proceed.
 - **Trace root cause before patching.** Never band-aid symptoms (especially the PCM pipeline
   and WebSocket reconnects — the two places bugs will hide).
 - Plan before implementing anything that touches more than one module.
-- **Self-check before Dylan sees anything**: after completing each issue, run the current
-  phase's `make verify-pN` target (or at minimum the build + existing tests) and re-read the
-  diff against this file's conventions. Fix findings first, then present.
 - **PROGRESS.md is the ledger**: current phase, issues done, bake-off decisions, verification
   status, deferrals. Update it every issue. Any fresh session reads CLAUDE.md + PROGRESS.md
   and continues without re-explanation. Dylan signs off phase completion there.
