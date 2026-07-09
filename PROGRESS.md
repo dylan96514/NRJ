@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 0 — Audio capture spike
-**Current issue:** P0-2 (not started)
+**Current issue:** P0-2 (in progress)
 
 | Phase | Status |
 |---|---|
@@ -33,6 +33,10 @@
       keeps the audio callback off blocking stdout. stderr protocol: `INFO/WARN/ERR <code>: …`.
       `make verify-p0` = build + 7 unit tests + 3s live-mic smoke)
 - [ ] P0-2: Add system audio via ScreenCaptureKit as second tagged channel
+      - [x] SampleBufferPcm: CMSampleBuffer→AVAudioPCMBuffer extraction helper + 4 unit tests
+            (2026-07-09; copies via CMSampleBufferCopyPCMDataIntoAudioBufferList, rejects
+            non-linear-PCM, nil on zero frames. Downsampler is built per stream from the
+            ACTUAL delivered format — SCStream is asked for 16k/1ch but not trusted)
 - [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
