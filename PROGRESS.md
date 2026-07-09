@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 0 — Audio capture spike
-**Current issue:** P0-3 (in progress)
+**Current issue:** P0-4 (next up)
 
 | Phase | Status |
 |---|---|
@@ -48,7 +48,24 @@
       - [x] Green `make verify-p0` (2026-07-09, after Screen & System Audio Recording
             grant + terminal relaunch): 11 unit tests pass; smoke = mic 31 frames
             (~3.09s) + system 147 frames (~2.94s, non-silent), clean drain + exit.
-- [ ] P0-3: Permission handling — request flow + denial fallback (open System Settings)
+- [x] P0-3: Permission handling — request flow + denial fallback
+      (2026-07-09; Permissions.swift + main.swift startup reordered into one Task:
+      mic TCC via AVCaptureDevice authorizationStatus/requestAccess BEFORE engine
+      start — a denied mic doesn't error, it records silence, so denial is now fatal
+      (`ERR mic_permission` + Settings deep link, exit 1). Screen-capture preflight
+      (CGPreflightScreenCaptureAccess) is ADVISORY only — on macOS 15+ an
+      audio-only grant can preflight false — so a negative logs WARN and proceeds;
+      SCStream start stays the authoritative check, its denial message now carries
+      the deep link too. Auto-decisions: (a) helper reports + exits, parent opens
+      Settings — rejected having the CLI run `open` itself (UX policy in Swift,
+      steals focus under Electron); (b) rejected relying on implicit prompts alone
+      (silent mic data loss); (c) no CGRequestScreenCaptureAccess call — SCStream
+      already surfaces the same one-time prompt, avoids a second dialog path.
+      Verified: `make verify-p0` green through the new gated startup. Residual:
+      mic-denial branch not live-tested — exercising it needs `tccutil reset
+      Microphone` on the terminal, which would disrupt the existing grant; logic
+      is a 4-case switch. System-denial branch was live-verified in P0-2 and is
+      unchanged except message text.)
 - [ ] P0-4: `--to-wav` debug flag; record the 3 fixtures into `fixtures/` (Korean, English, mixed)
 - [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
 

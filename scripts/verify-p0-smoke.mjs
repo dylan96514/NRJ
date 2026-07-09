@@ -5,7 +5,10 @@
 // looping a short system sound so the channel provably carries real audio.
 // Requires Microphone AND Screen & System Audio Recording permission for the
 // terminal (host app) this runs under — the latter has no programmatic request:
-// first grant needs System Settings + a terminal relaunch (P0-3 adds UX).
+// first grant needs System Settings + a terminal relaunch. Denials fail loud
+// in the binary itself (ERR mic_permission / system_capture_permission on
+// stderr, exit 1, with the System Settings deep link); the checks below on
+// frame content are backstops.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -115,8 +118,8 @@ child.on('close', (code, signal) => {
   }
   if (mic.frames > 0 && mic.allZero) {
     errors.push(
-      'every mic sample is exactly zero — mic permission is likely denied for this terminal ' +
-        '(System Settings → Privacy & Security → Microphone). Permission UX lands in P0-3.',
+      'every mic sample is exactly zero — unexpected, since a denied mic now fails loud ' +
+        'as ERR mic_permission before frames flow; check the input device and its level.',
     );
   }
   if (system.frames === 0 || system.allZero) {
@@ -126,7 +129,7 @@ child.on('close', (code, signal) => {
         : 'every system-audio (0x02) sample is exactly zero despite afplay playing') +
         ' — Screen & System Audio Recording permission for this terminal is the usual cause ' +
         '(System Settings → Privacy & Security → Screen & System Audio Recording; first grant ' +
-        'needs a terminal relaunch, and grants are per host app). Permission UX lands in P0-3.',
+        'needs a terminal relaunch, and grants are per host app).',
     );
   }
 
