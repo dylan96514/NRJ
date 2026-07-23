@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1 issue list not yet defined (phase starting)
+**Current issue:** P1-2 (AsrProvider interface + --from-file playback)
 
 | Phase | Status |
 |---|---|
@@ -97,7 +97,38 @@
       on system). Phase 0 signed off.
 
 ### Phase 1
-_(issues defined when phase starts)_
+
+Issue plan (per Dylan's sequencing guidance, 2026-07-23):
+- [x] P1-1: Electron + TypeScript scaffold (2026-07-23). Built: `src/main/helper/frames.ts`
+      (incremental FrameParser, validation rules ported 1:1 from verify-p0-smoke.mjs —
+      tag∈{0x01,0x02}, length >0/even/≤1MB; corrupt stream latches failed → owner SIGKILLs,
+      no resync on the data plane), `stderr.ts` (INFO/WARN/ERR protocol + Settings deep-link
+      extraction + StringDecoder line splitter — safe for UTF-8/Korean split mid-chunk),
+      `capture.ts` (CaptureProcess: spawn/frame/log/exit events, graceful SIGTERM→SIGKILL
+      stop, permissionDenied classification, spawn-failure handling), `env.ts` (Zod schema,
+      empty-string = absent, key names only ever logged), minimal `index.ts` (--smoke flag).
+      Auto-decisions: (a) tsc-only build, NO bundler/forge — renderer bundling decided at
+      P1-8 when a renderer exists; (b) ESM throughout (`"type": "module"`, module Node16,
+      Electron 43 supports ESM main); (c) vitest as test runner; (d) strict + 
+      noUncheckedIndexedAccess/noImplicitOverride/noUnused*; (e) tests/helpers/fake-capture.mjs
+      test double speaks the full helper protocol so permission/corrupt/spawn-fail paths are
+      unit-tested without TCC. Verified: `make verify-p1` green = swift build + tsc build +
+      typecheck(src+tests) + 25 vitest tests + smoke (REAL binary through the compiled TS
+      pipeline: mic 31 frames ~3.09s, system 149 frames ~2.98s non-silent, stderr parsed,
+      clean stop; then `electron . --smoke` boot check).
+- [ ] P1-2: `AsrProvider` interface + `--from-file` fixture playback at realtime pacing
+      through the full pipeline (degrades gracefully when fixtures are absent).
+- [ ] P1-3: `deepgram.ts` (English) — first real provider; one socket per channel;
+      reconnect-with-backoff + never-lose-captured-audio from day one.
+- [ ] P1-4: `rtzr.ts` (Korean).
+- [ ] P1-5: `soniox.ts` (mixed-mode candidate).
+- [ ] P1-6: Glossary v1 — `context.ts` loads glossary.md; per-provider keyword boosting
+      (mechanisms + limits verified and documented here); conservative post-ASR correction
+      pass with logged substitutions.
+- [ ] P1-7: Persist final segments to SQLite (schema per CLAUDE.md).
+- [ ] P1-8: Bare transcript window (me = right/green, them = left/grey).
+- [ ] P1-9: ASR bake-off — all fixtures through all applicable providers, outputs presented
+      side by side vs fixtures/scripts/; ⏸ PAUSES for Dylan's judgment (decision D1).
 
 ## Deferrals / parking lot
 - Mic/window-polling detection for ad-hoc calls (cut from v1)
