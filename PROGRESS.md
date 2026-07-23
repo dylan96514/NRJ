@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-6 (glossary v1 — context.ts)
+**Current issue:** P1-7 (persist final segments to SQLite)
 **Blocker for P1-9:** Soniox account balance exhausted (402) — Dylan must add funds before the bake-off's Soniox leg.
 
 | Phase | Status |
@@ -199,9 +199,31 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       but the account is BLOCKED — `402: Organization balance exhausted` (fatal path fired
       exactly as designed, gap recorded). ⚠ ACTION FOR DYLAN: add funds / enable autopay at
       soniox.com before P1-9 — the D1 bake-off needs Soniox live.
-- [ ] P1-6: Glossary v1 — `context.ts` loads glossary.md; per-provider keyword boosting
-      (mechanisms + limits verified and documented here); conservative post-ASR correction
-      pass with logged substitutions.
+- [x] P1-6: Glossary v1 — `context.ts` (2026-07-23). parseGlossary/loadGlossary (missing
+      file = normal fresh-install state → empty + warn), boostTerms, buildCorrectionRules +
+      correctFinalText. COLUMN CONVENTION established (matches the existing seed): col 1 =
+      canonical (usually Latin); col 2's first Hangul entry = canonical Korean spelling;
+      every other col-2 entry = mis-hearing; "(annotations)" stripped for matching.
+      Boosting = CANONICAL FORMS ONLY (term + Korean canonical) — boosting "cacao" would
+      encourage the exact output we're preventing. Per-provider mechanisms + limits (all
+      verified against provider docs, enforced in code):
+      | provider | mechanism | limits | enforcement |
+      |---|---|---|---|
+      | deepgram | `keyterm` query param (nova-3) | ≤100 terms | sanitizeDeepgramKeyterms: Hangul-only terms dropped silently (en model), cap warned |
+      | rtzr | `keywords` query param (sommers_ko) | Korean phonetics, ≤20 chars, ≤100, ','/':' reserved | sanitizeRtzrKeywords (P1-4): invalid skipped w/ warning |
+      | soniox | `context.terms` in config msg | ~8k tokens/10k chars total | char budget w/ warning |
+      Correction pass (hard problem #8) is conservative BY CONSTRUCTION: exact-token only
+      (Latin: no [A-Za-z0-9] neighbors; Hangul: lookarounds block any adjacent Hangul, so
+      "카카오에서" is never touched — missed fix > wrong fix); mis-heard alt maps to the
+      canonical IN ITS OWN SCRIPT (cacao→Kakao, 클라우드→클로드, kaka오→카카오 — transcript
+      language never changes); alts that ARE canonical forms elsewhere, or claimed by two
+      entries with different targets, are never rewritten; every substitution returned for
+      MANDATORY logging by the caller. ⚠ Known accepted risk: a standalone real word listed
+      as an alt (클라우드 = "cloud") WILL be corrected when it appears alone — Dylan curates
+      the glossary; the audit log makes it visible. run-asr.mjs now loads a glossary
+      (--glossary, default docs/glossary-seed.md) for boosting + corrections, logging each
+      substitution. Verified: 75 vitest tests green (12 new) + live RTZR run with seed
+      glossary boosting (keywords accepted, no connection rejection).
 - [ ] P1-7: Persist final segments to SQLite (schema per CLAUDE.md).
 - [ ] P1-8: Bare transcript window (me = right/green, them = left/grey).
 - [ ] P1-9: ASR bake-off — all fixtures through all applicable providers, outputs presented

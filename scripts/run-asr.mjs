@@ -18,6 +18,12 @@ import { DeepgramProvider } from '../dist/main/asr/deepgram.js';
 import { RtzrProvider } from '../dist/main/asr/rtzr.js';
 import { SonioxProvider } from '../dist/main/asr/soniox.js';
 import { loadEnv, requireEnv } from '../dist/main/env.js';
+import {
+  boostTerms,
+  buildCorrectionRules,
+  correctFinalText,
+  loadGlossary,
+} from '../dist/main/context.js';
 
 const { values } = parseArgs({
   options: {
@@ -27,6 +33,7 @@ const { values } = parseArgs({
     channel: { type: 'string', default: 'mic' },
     speed: { type: 'string', default: '1' },
     terms: { type: 'string' },
+    glossary: { type: 'string', default: 'docs/glossary-seed.md' },
   },
 });
 
@@ -61,7 +68,15 @@ if (!makeProvider) {
   process.exit(2);
 }
 
-const glossaryTerms = values.terms ? values.terms.split(',').map((t) => t.trim()) : undefined;
+// --terms overrides the glossary-derived boost list; otherwise the glossary
+// drives boosting AND the post-ASR correction pass, same as a real session.
+const glossaryEntries = loadGlossary(values.glossary);
+const correctionRules = buildCorrectionRules(glossaryEntries);
+const glossaryTerms = values.terms
+  ? values.terms.split(',').map((t) => t.trim())
+  : glossaryEntries.length > 0
+    ? boostTerms(glossaryEntries)
+    : undefined;
 const session = await makeProvider().start({
   langMode: values.lang,
   ...(glossaryTerms ? { glossaryTerms } : {}),
@@ -72,8 +87,12 @@ const fmt = (ms) => `${(ms / 1000).toFixed(2)}s`;
 session.on('segment', (seg) => {
   const stamp = `[${fmt(seg.tStartMs)}–${fmt(seg.tEndMs)} ${seg.channel}]`;
   if (seg.isFinal) {
-    finals.push(seg);
-    console.log(`FINAL   ${stamp} ${seg.text}`);
+    const { text, substitutions } = correctFinalText(seg.text, correctionRules);
+    for (const sub of substitutions) {
+      console.error(`glossary-correction: "${sub.from}" → "${sub.to}" (${sub.term})`);
+    }
+    finals.push({ ...seg, text });
+    console.log(`FINAL   ${stamp} ${text}`);
   } else {
     console.error(`interim ${stamp} ${seg.text}`);
   }

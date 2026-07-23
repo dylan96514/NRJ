@@ -31,6 +31,25 @@ export interface DeepgramProviderOptions {
   stopFlushTimeoutMs?: number;
 }
 
+/**
+ * nova-3 keyterm limits (developers.deepgram.com/docs/keyterm): up to 100
+ * terms. This provider runs the `en` model, so Hangul-only glossary terms are
+ * dropped silently — that's routine for a bilingual glossary, not an error.
+ */
+export function sanitizeDeepgramKeyterms(terms: readonly string[]): string[] {
+  const valid: string[] = [];
+  for (const raw of terms) {
+    const term = raw.trim();
+    if (term.length === 0 || !/[A-Za-z]/.test(term)) continue;
+    if (valid.length === 100) {
+      console.warn(`[deepgram] keyterm limit (100) reached; skipping "${term}" and the rest`);
+      break;
+    }
+    valid.push(term);
+  }
+  return valid;
+}
+
 // Results per https://developers.deepgram.com/reference/speech-to-text/listen-streaming
 const ResultsMessage = z.looseObject({
   type: z.literal('Results'),
@@ -119,8 +138,12 @@ class DeepgramSession extends EventEmitter<AsrSessionEvents> implements AsrSessi
   private readonly sockets: Record<Channel, DeepgramChannelSocket>;
   private fatalEmitted = false;
 
-  constructor(options: DeepgramProviderOptions, config: AsrProviderConfig) {
+  constructor(options: DeepgramProviderOptions, rawConfig: AsrProviderConfig) {
     super();
+    const config: AsrProviderConfig = {
+      ...rawConfig,
+      glossaryTerms: sanitizeDeepgramKeyterms(rawConfig.glossaryTerms ?? []),
+    };
     const callbacks = (channel: Channel): ChannelSocketCallbacks => ({
       onSegment: (event) => this.emit('segment', event),
       onStatus: (status) => this.emit('status', status),
