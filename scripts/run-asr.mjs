@@ -14,10 +14,8 @@ import { parseArgs } from 'node:util';
 
 import { FileAudioSource } from '../dist/main/audio/file-source.js';
 import { pipeAudio } from '../dist/main/asr/pipe.js';
-import { DeepgramProvider } from '../dist/main/asr/deepgram.js';
-import { RtzrProvider } from '../dist/main/asr/rtzr.js';
-import { SonioxProvider } from '../dist/main/asr/soniox.js';
-import { loadEnv, requireEnv } from '../dist/main/env.js';
+import { createProvider, PROVIDER_NAMES } from '../dist/main/asr/registry.js';
+import { loadEnv } from '../dist/main/env.js';
 import {
   boostTerms,
   buildCorrectionRules,
@@ -53,18 +51,8 @@ if (!fs.existsSync(values.file)) {
 }
 
 const env = loadEnv();
-const providers = {
-  deepgram: () => new DeepgramProvider({ apiKey: requireEnv(env, 'DEEPGRAM_API_KEY') }),
-  rtzr: () =>
-    new RtzrProvider({
-      clientId: requireEnv(env, 'RTZR_CLIENT_ID'),
-      clientSecret: requireEnv(env, 'RTZR_CLIENT_SECRET'),
-    }),
-  soniox: () => new SonioxProvider({ apiKey: requireEnv(env, 'SONIOX_API_KEY') }),
-};
-const makeProvider = providers[values.provider];
-if (!makeProvider) {
-  console.error(`unknown provider '${values.provider}' (have: ${Object.keys(providers).join(', ')})`);
+if (!PROVIDER_NAMES.includes(values.provider)) {
+  console.error(`unknown provider '${values.provider}' (have: ${PROVIDER_NAMES.join(', ')})`);
   process.exit(2);
 }
 
@@ -77,7 +65,7 @@ const glossaryTerms = values.terms
   : glossaryEntries.length > 0
     ? boostTerms(glossaryEntries)
     : undefined;
-const session = await makeProvider().start({
+const session = await createProvider(values.provider, env).start({
   langMode: values.lang,
   ...(glossaryTerms ? { glossaryTerms } : {}),
 });

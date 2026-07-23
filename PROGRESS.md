@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-8 (bare transcript window)
+**Current issue:** P1-9 (ASR bake-off — pauses for Dylan)
 **Blocker for P1-9:** Soniox account balance exhausted (402) — Dylan must add funds before the bake-off's Soniox leg.
 
 | Phase | Status |
@@ -243,7 +243,27 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       Verified: 84 vitest tests green (9 new: schema idempotency, round-trips, CHECK
       rejections, trigram Korean-inside-token search, LIKE fallback, summary re-index,
       recorder correction+speaker mapping, interim exclusion).
-- [ ] P1-8: Bare transcript window (me = right/green, them = left/grey).
+- [x] P1-8: Bare transcript window (2026-07-23). me = right/green, them = left/grey;
+      interims render as one dimmed/italic replaceable bubble per channel until the final
+      lands (append); status strip on top (connected/reconnecting/failed + permission deep
+      link on TCC denial). Renderer is fully locked down: contextIsolation + sandbox + CSP,
+      one-way IPC main→renderer (segments/status only — no keys, no Node), preload is
+      sandboxed CJS (src/preload/transcript.cts → dist .cjs; type-only import from the ESM
+      shared types needs the TS 'resolution-mode' import attribute). Sends queue until
+      did-finish-load so early segments are never dropped. index.ts gained real modes:
+      --smoke (now END-TO-END: window + fake segments + renderer ACK over IPC before SMOKE
+      OK), --demo-file <wav> (fixture → full pipeline → live window; optional --db to
+      persist), --live (real mic+system capture → window — NOTE: first run inside Electron
+      needs its own TCC grants, separate from the terminal's; the window surfaces the
+      Settings deep link). Provider construction/routing extracted to asr/registry.ts
+      (mixed → soniox candidate until D1) and run-asr.mjs refactored onto it, so the
+      bake-off CLI exercises exactly what the app runs. Auto-decisions: (a) still NO
+      bundler — plain tsc + one html copy in npm build; renderer is vanilla DOM (~100
+      lines), revisit only if the meeting-library UI (P3) outgrows it; (b) DOM lib added
+      to the single tsconfig (pragmatic; main code doesn't use DOM globals); (c) window is
+      docked top-right, normal frame for now — frameless/always-on-top styling belongs to
+      the P2 popup work. Verified: full `make verify-p1` green (swift build + tsc +
+      typecheck + 84 tests + real-binary pipeline smoke + electron window smoke w/ ack).
 - [ ] P1-9: ASR bake-off — all fixtures through all applicable providers, outputs presented
       side by side vs fixtures/scripts/; ⏸ PAUSES for Dylan's judgment (decision D1).
 
