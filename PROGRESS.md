@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-7 (persist final segments to SQLite)
+**Current issue:** P1-8 (bare transcript window)
 **Blocker for P1-9:** Soniox account balance exhausted (402) — Dylan must add funds before the bake-off's Soniox leg.
 
 | Phase | Status |
@@ -224,7 +224,25 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       (--glossary, default docs/glossary-seed.md) for boosting + corrections, logging each
       substitution. Verified: 75 vitest tests green (12 new) + live RTZR run with seed
       glossary boosting (keywords accepted, no connection rejection).
-- [ ] P1-7: Persist final segments to SQLite (schema per CLAUDE.md).
+- [x] P1-7: SQLite persistence (2026-07-23). `src/main/db.ts` (NrjDb over better-sqlite3,
+      WAL + foreign_keys): meetings/segments exactly per CLAUDE.md schema with CHECK
+      constraints on lang_mode and speaker; FTS5 virtual tables over segments.text AND
+      meetings.summary_md, content-linked with insert/update/delete triggers so rows are
+      searchable the moment they land (summary re-save replaces the indexed copy — no stale
+      dupes). `src/main/session.ts`: TranscriptRecorder (finals ONLY → correctFinalText →
+      channelToSpeaker mic=me/system=them → insert; every substitution logged) — the full
+      session manager arrives P2. Auto-decisions: (a) FTS tokenizer = TRIGRAM, not
+      unicode61 — Korean agglutination means "카카오에서" is one unicode61 token and a
+      카카오 query would MISS it; trigram gives substring matching for both scripts. Cost:
+      trigram needs ≥3-char queries, so search() falls back to LIKE scans for 1–2 char
+      queries (딜런, 리즈) — fine at personal-archive scale; (b) is_final column always 1
+      (interims never persisted, column kept for schema fidelity); (c) timestamps as ISO
+      8601 UTC TEXT. ⚠ Electron ABI caveat for later: better-sqlite3 is compiled for
+      system Node (tests/CLI run fine); when db.ts is first used INSIDE Electron (P2),
+      run `npx @electron/rebuild -f -w better-sqlite3` (or add electron-rebuild postinstall).
+      Verified: 84 vitest tests green (9 new: schema idempotency, round-trips, CHECK
+      rejections, trigram Korean-inside-token search, LIKE fallback, summary re-index,
+      recorder correction+speaker mapping, interim exclusion).
 - [ ] P1-8: Bare transcript window (me = right/green, them = left/grey).
 - [ ] P1-9: ASR bake-off — all fixtures through all applicable providers, outputs presented
       side by side vs fixtures/scripts/; ⏸ PAUSES for Dylan's judgment (decision D1).
