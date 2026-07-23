@@ -264,8 +264,18 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       docked top-right, normal frame for now — frameless/always-on-top styling belongs to
       the P2 popup work. Verified: full `make verify-p1` green (swift build + tsc +
       typecheck + 84 tests + real-binary pipeline smoke + electron window smoke w/ ack).
-- [ ] P1-9: ASR bake-off — all fixtures through all applicable providers, outputs presented
-      side by side vs fixtures/scripts/; ⏸ PAUSES for Dylan's judgment (decision D1).
+- [~] P1-9: ASR bake-off — ⏸ PAUSED FOR DYLAN (2026-07-23). Ran every runnable leg at
+      realtime with seed-glossary boosting; outputs + observations in
+      `fixtures/bakeoff/RESULTS.md` (LOCAL-ONLY — dir gitignored; transcripts are Dylan's
+      voice, repo is public). Ran: korean/rtzr (solid under cafe noise, phonetic numbers
+      per use_itn=false), english/deepgram (clean except the noise-floor opener),
+      mixed/rtzr-fallback (English stretches mangle into phonetic Korean — the known gap,
+      D1's motivation, now demonstrated). BLOCKED: all soniox legs (402 balance — the
+      D1-deciding data). Waiting on Dylan for: (1) `fixtures/scripts/` reference scripts —
+      referenced in the P1 kickoff but absent on disk; (2) Soniox funds + rerunning the
+      three soniox legs (commands in RESULTS.md); (3) the D1 judgment itself. Also flagged
+      for his call while judging: RTZR use_itn readability and Deepgram numerals (both
+      currently off for verbatim; each is a one-param flip).
 
 ## Deferrals / parking lot
 - Mic/window-polling detection for ad-hoc calls (cut from v1)
