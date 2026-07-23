@@ -271,9 +271,19 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       per use_itn=false), english/deepgram (clean except the noise-floor opener),
       mixed/rtzr-fallback (English stretches mangle into phonetic Korean — the known gap,
       D1's motivation, now demonstrated). BLOCKED: all soniox legs (402 balance — the
-      D1-deciding data). Waiting on Dylan for: (1) `fixtures/scripts/` reference scripts —
-      referenced in the P1 kickoff but absent on disk; (2) Soniox funds + rerunning the
-      three soniox legs (commands in RESULTS.md); (3) the D1 judgment itself. Also flagged
+      D1-deciding data). Reference scripts provided by Dylan 2026-07-23 → written to
+      `fixtures/scripts/{korean,english,mixed}.md` (gitignore extended to cover the dir —
+      verified with git check-ignore BEFORE any commit; scripts carry the same content as
+      the audio) and RESULTS.md regenerated as a true side-by-side with per-fixture delta
+      tables. Headline deltas: english/deepgram word-perfect vs script (plus one
+      hallucinated noise-floor opener not present in the reference); korean/rtzr good with
+      2 real word errors (마흔세→마흔 천, 분기→봉기) + garbled opener; mixed/rtzr-fallback
+      destroys EVERY code-switched English span (Revenue는→브라드미는, which is a good
+      sign→멋친 새겼다) and drags adjacent dates down — fallback ceiling now quantified.
+      NOTE for the ITN call: Dylan's own reference scripts write numbers as DIGITS
+      (12퍼센트), while use_itn=false yields phonetic words — evidence toward flipping ITN
+      on. Still waiting on Dylan for: (1) Soniox funds + rerunning the three soniox legs
+      (commands in RESULTS.md); (2) the D1 judgment itself. Also flagged
       for his call while judging: RTZR use_itn readability and Deepgram numerals (both
       currently off for verbatim; each is a one-param flip).
 

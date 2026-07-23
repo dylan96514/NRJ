@@ -6,5 +6,6 @@ dist/
 # transcripts of that voice, so they stay local too.
 *.wav
 fixtures/bakeoff/
+fixtures/scripts/
 .DS_Store
 helpers/AudioCapture/.build/

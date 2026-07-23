@@ -15,3 +15,10 @@ Expected files (16kHz mono s16le WAV, recorded via `audio-capture --to-wav`):
 These power the Phase 1 ASR bake-off and later automated checks (`--from-file`
 mode pipes them through the full pipeline). Any tooling that consumes them must
 degrade gracefully when they're absent — a fresh clone will not have them.
+
+Also local-only (gitignored, same privacy treatment — they carry the same
+content as the audio):
+
+- `scripts/` — the reference scripts Dylan read when recording each fixture
+  (`korean.md`, `english.md`, `mixed.md`), the bake-off's ground truth
+- `bakeoff/` — bake-off transcripts and the side-by-side RESULTS.md
