@@ -116,6 +116,16 @@ export abstract class ChannelSocket {
     this.callbacks.onSegment(event);
   }
 
+  /**
+   * Tear down the current socket and let the normal reconnect path bring up a
+   * fresh one (e.g. a provider's max-session-duration was hit). Audio flowing
+   * in meanwhile buffers as usual — nothing is lost across the rollover.
+   */
+  protected resetConnection(): void {
+    if (this.stopping || this.failed) return;
+    this.ws?.terminate(); // 'close' fires → scheduleReconnect
+  }
+
   protected fatal(error: Error): void {
     if (this.failed || this.stopping) return;
     this.failed = true;

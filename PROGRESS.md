@@ -7,7 +7,8 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-5 (soniox.ts — mixed-mode candidate)
+**Current issue:** P1-6 (glossary v1 — context.ts)
+**Blocker for P1-9:** Soniox account balance exhausted (402) — Dylan must add funds before the bake-off's Soniox leg.
 
 | Phase | Status |
 |---|---|
@@ -182,7 +183,22 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       dedupe, Bearer+params per channel, ms mapping, fatal-vs-transient auth, EOS flush) +
       LIVE run: korean.wav through real RTZR at 2x → Korean transcript streamed, sane
       timestamps, clean stop, zero gaps.
-- [ ] P1-5: `soniox.ts` (mixed-mode candidate).
+- [x] P1-5: `soniox.ts` (mixed-mode candidate) (2026-07-23). Protocol verified against
+      soniox.com/docs: single WS (stt-rt.soniox.com), auth+config as FIRST text message
+      (api_key, model stt-rt-v5, audio_format pcm_s16le/16k/1ch, language_hints ['ko','en'],
+      context.terms for boosting — budget ~8k tokens/10k chars, enforced with a char budget
+      + warning), binary PCM after config; token-stream responses (finals arrive exactly
+      once, non-finals are a rolling hypothesis → mapped to the same final/interim segment
+      semantics as the other providers, ms = min start/max end of the batch, '<end>'/'<fin>'
+      markers filtered); empty frame = flush + {"finished":true} + close. In-stream errors:
+      400/401/402 fatal (once); 413 = the documented 300-MIN SESSION CAP (hard problem #6)
+      → handled as seamless rollover via new ChannelSocket.resetConnection() (terminate →
+      normal reconnect; config re-sent on the fresh socket; audio buffers across, zero
+      loss — covered by test); 429/5xx also roll over. Verified: 63 vitest tests green
+      (6 new). LIVE run result: connect + config + auth all work against the real service,
+      but the account is BLOCKED — `402: Organization balance exhausted` (fatal path fired
+      exactly as designed, gap recorded). ⚠ ACTION FOR DYLAN: add funds / enable autopay at
+      soniox.com before P1-9 — the D1 bake-off needs Soniox live.
 - [ ] P1-6: Glossary v1 — `context.ts` loads glossary.md; per-provider keyword boosting
       (mechanisms + limits verified and documented here); conservative post-ASR correction
       pass with logged substitutions.
