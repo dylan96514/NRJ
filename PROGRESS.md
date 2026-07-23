@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-3 (deepgram.ts — first real provider)
+**Current issue:** P1-4 (rtzr.ts — Korean)
 
 | Phase | Status |
 |---|---|
@@ -134,8 +134,29 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       Verified: build + typecheck + 39 vitest tests green (14 new: WAV validation matrix,
       byte-exact replay incl. partial tail frame, realtime pacing bound, early stop, ENOENT,
       pipeAudio channel attribution).
-- [ ] P1-3: `deepgram.ts` (English) — first real provider; one socket per channel;
-      reconnect-with-backoff + never-lose-captured-audio from day one.
+- [x] P1-3: `deepgram.ts` (English) — first real provider (2026-07-23). Built:
+      `src/main/asr/socket.ts` — the SHARED per-channel machinery all providers ride on:
+      reconnect w/ exponential backoff + jitter (base 500ms, cap 15s, unlimited until stop;
+      HTTP 400/401/403 on upgrade = fatal, no retry storm), bounded never-lose-audio buffer
+      (5 min/channel; overflow + never-flushed audio recorded as COALESCED `gaps`, never
+      silently dropped), meeting-time accounting (provider timestamps reset per reconnected
+      socket → each socket gets a meeting-ms base = first byte it hears; toMeetingMs() maps).
+      `src/main/asr/deepgram.ts` — nova-3, `language=en`, linear16/16k, interim_results,
+      punctuate=true; Zod-validated Results messages; empty-transcript interims skipped;
+      malformed messages logged + dropped (a provider bug must not end a meeting).
+      `scripts/run-asr.mjs` — the bake-off CLI: fixture → real provider, interims to stderr,
+      finals + assembled transcript to stdout; SKIPs cleanly when fixtures absent.
+      Auto-decisions: (a) `ws` package over Node's native WebSocket (native can't set the
+      Authorization header Deepgram needs); (b) smart_format/numerals OFF — they rewrite
+      "forty eight thousand" → "$48,000", violating verbatim; punctuation only;
+      (c) keyterm query param wired now (repeatable), formal glossary plumbing lands P1-6;
+      (d) no KeepAlive messages — capture streams continuous PCM (silence included) so the
+      socket never idles; noted in case a future pause feature changes this; (e) 401 fatal
+      is reported ONCE per session, not per channel. API shape verified against live docs
+      (developers.deepgram.com) not memory. Verified: 46 vitest tests green (7 new against
+      a mock WS server: params/auth, ms mapping, reconnect + buffered-drain + timestamp
+      offset, gap coalescing, 401 fatal, CloseStream flush) + LIVE run: english.wav through
+      real Deepgram at 2x → accurate transcript, sane timestamps, clean stop, zero gaps.
 - [ ] P1-4: `rtzr.ts` (Korean).
 - [ ] P1-5: `soniox.ts` (mixed-mode candidate).
 - [ ] P1-6: Glossary v1 — `context.ts` loads glossary.md; per-provider keyword boosting
