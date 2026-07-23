@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-2 (AsrProvider interface + --from-file playback)
+**Current issue:** P1-3 (deepgram.ts — first real provider)
 
 | Phase | Status |
 |---|---|
@@ -116,8 +116,24 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       typecheck(src+tests) + 25 vitest tests + smoke (REAL binary through the compiled TS
       pipeline: mic 31 frames ~3.09s, system 149 frames ~2.98s non-silent, stderr parsed,
       clean stop; then `electron . --smoke` boot check).
-- [ ] P1-2: `AsrProvider` interface + `--from-file` fixture playback at realtime pacing
-      through the full pipeline (degrades gracefully when fixtures are absent).
+- [x] P1-2: `AsrProvider` interface + `--from-file` playback (2026-07-23). Built:
+      `src/main/asr/provider.ts` (LangMode, AsrSegmentEvent {channel,text,isFinal,tStartMs,
+      tEndMs}, AsrSession with segment/status/error events + `gaps` for unrecoverable
+      stretches — reconnect-with-backoff and never-lose-audio are stated as BINDING contract
+      terms on the interface, not later hardening), `src/main/audio/file-source.ts`
+      (readPcmWav: chunk-walking RIFF parser validating PCM/mono/16kHz/16-bit;
+      FileAudioSource: emits the same PcmFrame shape as CaptureProcess at 100ms cadence,
+      wall-clock-scheduled so drift never accumulates; `speed` multiplier for fast tests;
+      missing file rejects with ENOENT — fixtures absent on fresh clones), `src/main/asr/
+      pipe.ts` (pipeAudio: the source-agnostic seam — live capture and fixture playback are
+      interchangeable upstream of any provider). Auto-decisions: (a) fixture WAV impersonates
+      the MIC channel by default (fixtures are Dylan's voice), `channel` option for system;
+      (b) session `gaps` API chosen over silent drop or hard fail for ASR-down stretches —
+      powers the batch re-transcription offer CLAUDE.md requires; (c) no CLI runner yet —
+      it lands with the first real provider (P1-3) since there's nothing to run against.
+      Verified: build + typecheck + 39 vitest tests green (14 new: WAV validation matrix,
+      byte-exact replay incl. partial tail frame, realtime pacing bound, early stop, ENOENT,
+      pipeAudio channel attribution).
 - [ ] P1-3: `deepgram.ts` (English) — first real provider; one socket per channel;
       reconnect-with-backoff + never-lose-captured-audio from day one.
 - [ ] P1-4: `rtzr.ts` (Korean).
