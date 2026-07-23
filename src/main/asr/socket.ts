@@ -20,6 +20,18 @@ import type { AsrGap, AsrSegmentEvent, AsrSessionStatus } from './provider.js';
 
 const BYTES_PER_MS = BYTES_PER_SECOND / 1000; // 32 (16kHz mono s16le)
 
+/**
+ * Thrown from buildUrl()/buildHeaders() when retrying can never succeed
+ * (e.g. the provider rejected our credentials). Anything else thrown there
+ * is treated as transient and retried with backoff.
+ */
+export class FatalSocketError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FatalSocketError';
+  }
+}
+
 export interface ChannelSocketCallbacks {
   onSegment(event: AsrSegmentEvent): void;
   onStatus(status: AsrSessionStatus): void;
@@ -80,8 +92,9 @@ export abstract class ChannelSocket {
   }
 
   // --- protocol hooks -------------------------------------------------------
-  protected abstract buildUrl(): string;
-  protected abstract buildHeaders(): Record<string, string>;
+  /** May be async (e.g. a token fetch). Throw FatalSocketError to abort for good. */
+  protected abstract buildUrl(): string | Promise<string>;
+  protected abstract buildHeaders(): Record<string, string> | Promise<Record<string, string>>;
   /** Text messages to send right after the socket opens (e.g. a config frame). */
   protected openingMessages(): readonly string[] {
     return [];
@@ -198,7 +211,26 @@ export abstract class ChannelSocket {
         ? { state: 'connecting', channel: this.channel }
         : { state: 'reconnecting', channel: this.channel, attempt: this.attempt },
     );
-    const ws = new WebSocket(this.buildUrl(), { headers: this.buildHeaders() });
+    void this.openSocket();
+  }
+
+  private async openSocket(): Promise<void> {
+    let url: string;
+    let headers: Record<string, string>;
+    try {
+      url = await this.buildUrl();
+      headers = await this.buildHeaders();
+    } catch (error) {
+      if (this.stopping || this.failed) return;
+      if (error instanceof FatalSocketError) {
+        this.fatal(error);
+      } else {
+        this.scheduleReconnect(); // transient (network, 5xx) — retry with backoff
+      }
+      return;
+    }
+    if (this.stopping || this.failed) return;
+    const ws = new WebSocket(url, { headers });
     this.ws = ws;
 
     ws.on('open', () => {
@@ -237,11 +269,15 @@ export abstract class ChannelSocket {
       this.connected = false;
       this.ws = null;
       if (this.stopping || this.failed) return;
-      this.attempt += 1;
-      const backoff = Math.min(this.backoffCapMs, this.backoffBaseMs * 2 ** (this.attempt - 1));
-      const jitter = Math.random() * 0.25 * backoff;
-      this.reconnectTimer = setTimeout(() => this.connect(), backoff + jitter);
+      this.scheduleReconnect();
     });
+  }
+
+  private scheduleReconnect(): void {
+    this.attempt += 1;
+    const backoff = Math.min(this.backoffCapMs, this.backoffBaseMs * 2 ** (this.attempt - 1));
+    const jitter = Math.random() * 0.25 * backoff;
+    this.reconnectTimer = setTimeout(() => this.connect(), backoff + jitter);
   }
 
   private clearReconnect(): void {

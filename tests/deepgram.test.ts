@@ -1,7 +1,4 @@
 import { Buffer } from 'node:buffer';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { WebSocketServer, type WebSocket as ServerSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DeepgramProvider } from '../src/main/asr/deepgram.js';
@@ -10,80 +7,27 @@ import type {
   AsrSession,
   AsrSessionStatus,
 } from '../src/main/asr/provider.js';
-
-interface MockConnection {
-  ws: ServerSocket;
-  url: URL;
-  headers: IncomingMessage['headers'];
-  binary: Buffer[];
-  texts: string[];
-}
-
-interface MockServer {
-  url: string;
-  connections: MockConnection[];
-  close(): Promise<void>;
-}
+import {
+  pcmMs,
+  startMockServer as startSharedMockServer,
+  startRejectingServer,
+  waitUntil,
+  type MockServer,
+} from './helpers/mock-ws.js';
 
 const servers: MockServer[] = [];
 const sessions: AsrSession[] = [];
 
 async function startMockServer(): Promise<MockServer> {
-  const httpServer: Server = createServer();
-  const wss = new WebSocketServer({ server: httpServer });
-  const connections: MockConnection[] = [];
-  wss.on('connection', (ws, req) => {
-    const conn: MockConnection = {
-      ws,
-      url: new URL(req.url ?? '/', 'http://localhost'),
-      headers: req.headers,
-      binary: [],
-      texts: [],
-    };
-    ws.on('message', (data, isBinary) => {
-      if (isBinary) conn.binary.push(Buffer.from(data as Buffer));
-      else conn.texts.push(String(data));
-    });
-    connections.push(conn);
-  });
-  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
-  const { port } = httpServer.address() as AddressInfo;
-  const server: MockServer = {
-    url: `ws://127.0.0.1:${port}`,
-    connections,
-    close: () =>
-      new Promise((resolve) => {
-        for (const conn of connections) conn.ws.terminate();
-        wss.close(() => httpServer.close(() => resolve()));
-      }),
-  };
+  const server = await startSharedMockServer();
   servers.push(server);
   return server;
 }
 
 async function start401Server(): Promise<MockServer> {
-  const httpServer: Server = createServer();
-  httpServer.on('upgrade', (_req, socket) => {
-    socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
-    socket.destroy();
-  });
-  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
-  const { port } = httpServer.address() as AddressInfo;
-  const server: MockServer = {
-    url: `ws://127.0.0.1:${port}`,
-    connections: [],
-    close: () => new Promise((resolve) => httpServer.close(() => resolve())),
-  };
+  const server = await startRejectingServer('401 Unauthorized');
   servers.push(server);
   return server;
-}
-
-async function waitUntil(check: () => boolean, what: string, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 function makeProvider(url: string): DeepgramProvider {
@@ -114,10 +58,6 @@ async function startSession(url: string, glossaryTerms?: string[]): Promise<{
   session.on('status', (s) => statuses.push(s));
   session.on('error', (e) => errors.push(e));
   return { session, segments, statuses, errors };
-}
-
-function pcmMs(ms: number, fill = 7): Buffer {
-  return Buffer.alloc(32 * ms, fill);
 }
 
 function results(transcript: string, startS: number, durationS: number, isFinal: boolean): string {

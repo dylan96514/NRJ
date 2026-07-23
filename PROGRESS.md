@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-4 (rtzr.ts — Korean)
+**Current issue:** P1-5 (soniox.ts — mixed-mode candidate)
 
 | Phase | Status |
 |---|---|
@@ -157,7 +157,31 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       a mock WS server: params/auth, ms mapping, reconnect + buffered-drain + timestamp
       offset, gap coalescing, 401 fatal, CloseStream flush) + LIVE run: english.wav through
       real Deepgram at 2x → accurate transcript, sane timestamps, clean stop, zero gaps.
-- [ ] P1-4: `rtzr.ts` (Korean).
+- [x] P1-4: `rtzr.ts` (Korean; mixed fallback pending D1) (2026-07-23). Protocol verified
+      against developers.rtzr.ai (not memory): JWT via form-encoded POST /v1/authenticate
+      (expire_at unix-secs), WS /v1/transcribe:streaming with Bearer auth, binary PCM in,
+      `{seq,start_at,duration,final,alternatives}` out (ms per-socket), text "EOS" to flush+
+      close. Built on the shared ChannelSocket (extended to allow ASYNC buildUrl/buildHeaders
+      — token fetch happens inside the retry loop: transient auth-endpoint failures (5xx/
+      network) back off and retry, credential rejections (400/401/403) throw FatalSocketError
+      → fatal once). RtzrAuth: one cached JWT shared by both channel sockets, refreshed 60s
+      before expiry, concurrent fetches deduped. Auto-decisions: (a) model_name=sommers_ko
+      (best Korean CER; only model with keyword boosting); (b) use_itn=FALSE — ITN rewrites
+      spoken numbers to digits, same verbatim rule as Deepgram's numerals=off; ⚠ flagged for
+      bake-off: Dylan may prefer ITN readability — flip is one param; (c) use_punctuation=
+      true, disfluency/profanity filters off (verbatim); (d) domain left at default CALL
+      (both NRJ channels are close-talk/VoIP-like, not far-field room mics) — revisit at
+      bake-off if accuracy disappoints; (e) sanitizeRtzrKeywords enforces documented limits
+      (Korean phonetics required, ≤20 chars, no ','/':' [wire syntax], max 100) by SKIPPING
+      invalid terms with a warning — a rejected connection (H0001) would kill the channel,
+      worse than one unboosted term. RTZR docs do NOT document a max streaming session
+      duration (hard problem #6): reconnect+buffer covers any server-side cap seamlessly;
+      watch for it in real meetings. Keyword boosting mechanism+limits documented here for
+      P1-6. Mock infra extracted to tests/helpers/mock-ws.ts (shared with deepgram tests).
+      Verified: 57 vitest tests green (11 new: keyword sanitization, token cache/refresh/
+      dedupe, Bearer+params per channel, ms mapping, fatal-vs-transient auth, EOS flush) +
+      LIVE run: korean.wav through real RTZR at 2x → Korean transcript streamed, sane
+      timestamps, clean stop, zero gaps.
 - [ ] P1-5: `soniox.ts` (mixed-mode candidate).
 - [ ] P1-6: Glossary v1 — `context.ts` loads glossary.md; per-provider keyword boosting
       (mechanisms + limits verified and documented here); conservative post-ASR correction

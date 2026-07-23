@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { FileAudioSource } from '../dist/main/audio/file-source.js';
 import { pipeAudio } from '../dist/main/asr/pipe.js';
 import { DeepgramProvider } from '../dist/main/asr/deepgram.js';
+import { RtzrProvider } from '../dist/main/asr/rtzr.js';
 import { loadEnv, requireEnv } from '../dist/main/env.js';
 
 const { values } = parseArgs({
@@ -46,6 +47,11 @@ if (!fs.existsSync(values.file)) {
 const env = loadEnv();
 const providers = {
   deepgram: () => new DeepgramProvider({ apiKey: requireEnv(env, 'DEEPGRAM_API_KEY') }),
+  rtzr: () =>
+    new RtzrProvider({
+      clientId: requireEnv(env, 'RTZR_CLIENT_ID'),
+      clientSecret: requireEnv(env, 'RTZR_CLIENT_SECRET'),
+    }),
 };
 const makeProvider = providers[values.provider];
 if (!makeProvider) {
