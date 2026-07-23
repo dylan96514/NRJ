@@ -6,13 +6,13 @@
 
 ## Status
 
-**Current phase:** Phase 0 — Audio capture spike
-**Current issue:** P0-4 (next up)
+**Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
+**Current issue:** P1 issue list not yet defined (phase starting)
 
 | Phase | Status |
 |---|---|
-| P0 — Audio capture spike | 🔨 in progress |
-| P1 — Streaming transcript + ASR bake-off | ⬜ not started |
+| P0 — Audio capture spike | ✅ APPROVED (2026-07-23) |
+| P1 — Streaming transcript + ASR bake-off | 🔨 in progress |
 | P2 — Calendar + popup | ⬜ not started |
 | P3 — Summary + attendee memory + library | ⬜ not started |
 | P4 — MCP server | ⬜ not started |
@@ -87,9 +87,14 @@
             green — 15 unit tests (+3 WavFileWriter incl. AVAudioFile read-back,
             +1 tee ordering), smoke now runs --to-wav on every pass and requires
             the WAV data chunks to byte-match the streamed payloads per channel.
-      - [ ] Record the 3 fixtures (Dylan, manual): korean.wav, english.wav,
-            mixed.wav per fixtures/README.md — commands provided in session.
-- [ ] P0-✅ Dylan verification: YouTube + voice → two separate audible .wav files
+      - [x] Record the 3 fixtures (Dylan, manual, 2026-07-23): korean.wav,
+            english.wav, mixed.wav recorded and verified by ear. NOTE: cafe
+            background noise present but speech clearly audible — kept
+            deliberately as a realistic condition for the P1 bake-off (providers
+            will face noise in real meetings too).
+- [x] P0-✅ Dylan verification (2026-07-23): /tmp/p0check while YouTube played +
+      speaking — mic and system channels cleanly separate (voice on mic, YouTube
+      on system). Phase 0 signed off.
 
 ### Phase 1
 _(issues defined when phase starts)_
