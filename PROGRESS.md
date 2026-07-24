@@ -7,7 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-9 (ASR bake-off — all six legs ran; ⏸ awaiting Dylan's D1 judgment)
+**Current issue:** P1 issues complete (P1-1…P1-9) — ⏸ awaiting Dylan's phase-end ✅ manual verification (real Korean call + real English call, live streaming, glossary spellings)
 
 | Phase | Status |
 |---|---|
@@ -21,7 +21,9 @@
 
 | # | Decision | Choice | Date |
 |---|---|---|---|
-| D1 | Mixed-mode ASR: does Soniox pass the bake-off? | ⏳ pending P1 | — |
+| D1 | Mixed-mode ASR: does Soniox pass the bake-off? | ✅ **Soniox WINS mixed mode** (Dylan). Evidence (six-leg bake-off vs reference scripts, full detail in local fixtures/bakeoff/RESULTS.md): on mixed.wav Soniox kept the entire KR↔EN code-switching structure intact — all numbers/dates correct, ~6/8 English spans right, 4 word-level errors + a garbled opener — while the rtzr `ko` fallback transliterated every English span into nonsense and corrupted adjacent dates. Routing: mixed → soniox (registry.ts); rtzr stays the MANUAL fallback (still accepts `mixed`). | 2026-07-23 |
+| D2 | ko mode after bake-off | ✅ RTZR stays (Dylan) — despite Soniox winning 43명/분기 on the noisy Korean fixture; logged as a revisit-with-live-evidence item, not a change. | 2026-07-23 |
+| D3 | Number rendering | ✅ Digits everywhere (Dylan): RTZR `use_itn=true`, Deepgram `numerals=true` (smart_format stays off). Matches how Dylan writes his own scripts; both flips live-validated (3200만원/12%; 48000 dollars/3.2 percent). Narrow, deliberate exception to the no-normalization rule — value fidelity is unchanged, only orthography. | 2026-07-23 |
 
 ## Issue log
 
@@ -263,7 +265,7 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       docked top-right, normal frame for now — frameless/always-on-top styling belongs to
       the P2 popup work. Verified: full `make verify-p1` green (swift build + tsc +
       typecheck + 84 tests + real-binary pipeline smoke + electron window smoke w/ ack).
-- [~] P1-9: ASR bake-off — ⏸ PAUSED FOR DYLAN (2026-07-23). Ran every runnable leg at
+- [x] P1-9: ASR bake-off — COMPLETE (2026-07-23; decisions D1–D3 recorded above). Ran every runnable leg at
       realtime with seed-glossary boosting; outputs + observations in
       `fixtures/bakeoff/RESULTS.md` (LOCAL-ONLY — dir gitignored; transcripts are Dylan's
       voice, repo is public). Ran: korean/rtzr (solid under cafe noise, phonetic numbers
@@ -296,13 +298,23 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       on reconnect/rollover, audio already sent but not yet processed by the provider
       (typically <2s tail) is neither re-sent nor gap-recorded — future hardening would
       track provider progress acks (soniox: final_audio_proc_ms) and re-send from there.
-      ⏸ WAITING ON DYLAN: decision D1 (does soniox earn mixed mode?), the ko-mode call
-      (bake-off data doesn't clearly favor rtzr on the noisy Korean fixture), and the
-      ITN/digits preference.
+      Closed out with Dylan's calls 2026-07-23: D1 soniox wins mixed (routing comments
+      updated — registry already routed mixed→soniox as candidate, now decided); D2 rtzr
+      keeps ko (Soniox competitiveness parked as a revisit item); D3 digits everywhere
+      (use_itn=true / numerals=true, both live-validated). 84 tests green after the flips.
 
 ## Deferrals / parking lot
 - Mic/window-polling detection for ad-hoc calls (cut from v1)
 - Calendar support beyond Google (n/a for now)
+- ko-mode provider: Soniox was competitive with RTZR on the noisy Korean fixture
+  (won 마흔세 명→43명 and 분기 where RTZR erred; lost the opener). Dylan's call
+  (D2): RTZR stays — revisit ONLY with live-meeting evidence, not fixture data.
+- Session-start warm-up: all three providers fumbled the first ~2s of fixtures;
+  if real meetings show the same, consider pre-roll padding at session start (P2).
+- Reconnect tail loss: audio sent but not yet processed by a provider at socket
+  death (<~2s) is neither re-sent nor gap-recorded; hardening would track
+  provider progress acks (soniox: final_audio_proc_ms) and re-send from there.
+- better-sqlite3 Electron ABI: rebuild needed before db.ts runs inside Electron (P2).
 
 ## Notes for future sessions
 - First mic access after (re)build pays TCC-grant + audio-HAL warm-up latency (~seconds of

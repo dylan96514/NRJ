@@ -1,6 +1,6 @@
-// Soniox streaming provider — the MIXED-mode (KR↔EN code-switching)
-// candidate. Whether it earns mixed mode is bake-off decision D1; until then
-// rtzr `ko` remains the fallback. Protocol (soniox.com/docs): single WS at
+// Soniox streaming provider — OWNS mixed mode (KR↔EN code-switching) per
+// bake-off decision D1 (2026-07-23, see PROGRESS.md); rtzr `ko` is the manual
+// fallback. Protocol (soniox.com/docs): single WS at
 // stt-rt.soniox.com, auth + config as the FIRST text message (api_key, model
 // stt-rt-v5, audio_format pcm_s16le, language_hints, context.terms for
 // boosting), binary PCM after; responses carry a token stream where finals
@@ -272,7 +272,7 @@ export class SonioxProvider implements AsrProvider {
 
   constructor(private readonly options: SonioxProviderOptions) {}
 
-  /** Mixed-mode candidate only (decision D1) — ko/en have dedicated providers. */
+  /** Mixed mode only (won D1) — ko/en have dedicated providers. */
   supports(langMode: LangMode): boolean {
     return langMode === 'mixed';
   }

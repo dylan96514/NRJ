@@ -99,7 +99,8 @@ describe('DeepgramProvider', () => {
       expect(q.get('sample_rate')).toBe('16000');
       expect(q.get('interim_results')).toBe('true');
       expect(q.get('punctuate')).toBe('true');
-      expect(q.get('smart_format')).toBeNull(); // verbatim: numbers stay as spoken
+      expect(q.get('numerals')).toBe('true'); // digits everywhere (Dylan's call, 2026-07-23)
+      expect(q.get('smart_format')).toBeNull(); // broader rewriting stays off
       expect(q.getAll('keyterm')).toEqual(['Kakao', 'Scafold']);
     }
   });

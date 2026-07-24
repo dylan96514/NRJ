@@ -1,12 +1,13 @@
-// RTZR (Return Zero / VITO) streaming provider — Korean mode, and the
-// fallback for mixed mode if Soniox fails the bake-off (decision D1).
+// RTZR (Return Zero / VITO) streaming provider — Korean mode, and the MANUAL
+// fallback for mixed mode (Soniox won D1 and owns mixed-mode routing).
 // Protocol (developers.rtzr.ai): JWT from POST /v1/authenticate (form-encoded
 // client_id/client_secret, expire_at unix-seconds), then one WebSocket per
 // channel at /v1/transcribe:streaming with Bearer auth; binary PCM in, JSON
 // results out ({seq, start_at, duration, final, alternatives}, ms from stream
 // start); text "EOS" asks the server to flush finals and close.
-// Verbatim policy: use_punctuation=true only; use_itn=false (ITN rewrites
-// spoken numbers into digits), disfluency/profanity filters off.
+// Output policy: use_punctuation=true, use_itn=true (Dylan's call 2026-07-23:
+// digits everywhere — his own reference scripts write numbers as digits),
+// disfluency/profanity filters off.
 import { EventEmitter } from 'node:events';
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
@@ -141,7 +142,7 @@ class RtzrChannelSocket extends ChannelSocket {
     url.searchParams.set('sample_rate', '16000');
     url.searchParams.set('encoding', 'LINEAR16');
     url.searchParams.set('model_name', 'sommers_ko');
-    url.searchParams.set('use_itn', 'false');
+    url.searchParams.set('use_itn', 'true');
     url.searchParams.set('use_punctuation', 'true');
     url.searchParams.set('use_disfluency_filter', 'false');
     if (this.keywords.length > 0) url.searchParams.set('keywords', this.keywords.join(','));
@@ -224,7 +225,7 @@ export class RtzrProvider implements AsrProvider {
 
   constructor(private readonly options: RtzrProviderOptions) {}
 
-  /** ko natively; mixed as the fallback pending decision D1 (Soniox bake-off). */
+  /** ko natively; mixed accepted as the MANUAL fallback (Soniox owns mixed routing per D1). */
   supports(langMode: LangMode): boolean {
     return langMode === 'ko' || langMode === 'mixed';
   }

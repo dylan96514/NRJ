@@ -131,7 +131,7 @@ describe('RtzrProvider', () => {
       expect(q.get('sample_rate')).toBe('16000');
       expect(q.get('encoding')).toBe('LINEAR16');
       expect(q.get('model_name')).toBe('sommers_ko');
-      expect(q.get('use_itn')).toBe('false'); // verbatim: numbers stay as spoken
+      expect(q.get('use_itn')).toBe('true'); // digits everywhere (Dylan's call, 2026-07-23)
       expect(q.get('use_punctuation')).toBe('true');
       expect(q.get('keywords')).toBe('카카오'); // non-Hangul term filtered out
     }

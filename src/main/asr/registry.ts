@@ -26,8 +26,10 @@ export function createProvider(name: ProviderName, env: Env): AsrProvider {
 }
 
 /**
- * Routing per CLAUDE.md. Mixed routes to the Soniox CANDIDATE until decision
- * D1 lands; if Soniox fails the bake-off this flips to 'rtzr'.
+ * Routing per CLAUDE.md. Decision D1 (2026-07-23): Soniox WON mixed mode in
+ * the bake-off — code-switching structure intact vs the rtzr fallback
+ * destroying every English span. rtzr remains the manual fallback for mixed
+ * (see PROGRESS.md D1 for the evidence).
  */
 export function defaultProviderFor(langMode: LangMode): ProviderName {
   switch (langMode) {

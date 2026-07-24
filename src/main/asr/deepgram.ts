@@ -2,8 +2,8 @@
 // channel (mic, system) on wss://api.deepgram.com/v1/listen; auth is the
 // `Authorization: Token <key>` header; PCM goes over the socket as binary
 // frames; results arrive as JSON `Results` messages (Zod-validated).
-// Verbatim-transcript policy: punctuate=true only — smart_format/numerals
-// stay OFF so spoken numbers are not rewritten.
+// Output policy: punctuate=true, numerals=true (Dylan's call 2026-07-23:
+// digits everywhere); smart_format stays OFF (broader rewriting than digits).
 import { EventEmitter } from 'node:events';
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
@@ -92,6 +92,7 @@ class DeepgramChannelSocket extends ChannelSocket {
     url.searchParams.set('channels', '1');
     url.searchParams.set('interim_results', 'true');
     url.searchParams.set('punctuate', 'true');
+    url.searchParams.set('numerals', 'true');
     for (const term of this.config.glossaryTerms ?? []) {
       url.searchParams.append('keyterm', term);
     }
