@@ -7,8 +7,7 @@
 ## Status
 
 **Current phase:** Phase 1 — Streaming transcript pipeline + ASR bake-off
-**Current issue:** P1-9 (ASR bake-off — pauses for Dylan)
-**Blocker for P1-9:** Soniox account balance exhausted (402) — Dylan must add funds before the bake-off's Soniox leg.
+**Current issue:** P1-9 (ASR bake-off — all six legs ran; ⏸ awaiting Dylan's D1 judgment)
 
 | Phase | Status |
 |---|---|
@@ -282,10 +281,24 @@ Issue plan (per Dylan's sequencing guidance, 2026-07-23):
       sign→멋친 새겼다) and drags adjacent dates down — fallback ceiling now quantified.
       NOTE for the ITN call: Dylan's own reference scripts write numbers as DIGITS
       (12퍼센트), while use_itn=false yields phonetic words — evidence toward flipping ITN
-      on. Still waiting on Dylan for: (1) Soniox funds + rerunning the three soniox legs
-      (commands in RESULTS.md); (2) the D1 judgment itself. Also flagged
-      for his call while judging: RTZR use_itn readability and Deepgram numerals (both
-      currently off for verbatim; each is a one-param flip).
+      on. SONIOX UNBLOCKED (Dylan funded, 2026-07-23): first pass exposed a real bug in
+      OUR soniox segment assembly — Soniox marks word continuation via token-leading
+      spaces, and final batches ending mid-word got bogus spaces injected ("증 가했습니다",
+      "convers ion"). Root-caused and fixed in soniox.ts (trailing partial word carried
+      into the next final batch; flushed on the finished frame; 60-char safety valve;
+      carried-word timestamps approximate to their originating batch). All three soniox
+      legs re-ran clean; full six-leg matrix + per-fixture delta tables in RESULTS.md.
+      Headline: mixed/soniox keeps the entire code-switching structure intact (all
+      numbers/dates correct; 4 word-level errors + garbled opener) vs the rtzr fallback
+      destroying every English span — plus soniox beat rtzr on the two Korean-fixture
+      errors (43명, 분기) while dropping the opener. All providers fumble the first ~2s
+      (warm-up) — pre-roll padding noted as a cheap P2 candidate. Known limitation logged:
+      on reconnect/rollover, audio already sent but not yet processed by the provider
+      (typically <2s tail) is neither re-sent nor gap-recorded — future hardening would
+      track provider progress acks (soniox: final_audio_proc_ms) and re-send from there.
+      ⏸ WAITING ON DYLAN: decision D1 (does soniox earn mixed mode?), the ko-mode call
+      (bake-off data doesn't clearly favor rtzr on the noisy Korean fixture), and the
+      ITN/digits preference.
 
 ## Deferrals / parking lot
 - Mic/window-polling detection for ad-hoc calls (cut from v1)

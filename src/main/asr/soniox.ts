@@ -57,6 +57,8 @@ const SonioxError = z.looseObject({
   error_message: z.string().optional(),
 });
 
+const SonioxFinished = z.looseObject({ finished: z.literal(true) });
+
 const FATAL_ERROR_CODES = new Set([400, 401, 402]); // bad config / auth / billing
 /** Endpoint-detection markers, not speech. We don't enable them, but be safe. */
 const MARKER_TOKENS = new Set(['<end>', '<fin>']);
@@ -138,32 +140,91 @@ class SonioxChannelSocket extends ChannelSocket {
       }
       return;
     }
-    const response = SonioxResponse.safeParse(json);
-    if (!response.success) {
-      // {"finished": true} and other non-token frames land here by design.
+    if (SonioxFinished.safeParse(json).success) {
+      this.flushFinalCarry(); // stream over — the held-back word can't complete further
       return;
     }
+    const response = SonioxResponse.safeParse(json);
+    if (!response.success) {
+      return; // other non-token frames are fine to ignore
+    }
     const speech = response.data.tokens.filter((t) => !MARKER_TOKENS.has(t.text.trim()));
-    this.emitTokens(speech.filter((t) => t.is_final), true);
-    this.emitTokens(speech.filter((t) => !t.is_final), false);
+    this.emitFinalBatch(speech.filter((t) => t.is_final));
+    this.emitInterim(speech.filter((t) => !t.is_final));
   }
 
   /**
-   * Tokens → one AsrSegmentEvent. Finals arrive exactly once (append-only
-   * downstream); non-finals are a rolling hypothesis that replaces the
-   * previous interim — same semantics as Deepgram/RTZR interims.
+   * Soniox spacing semantics: a token with a leading space starts a new word;
+   * without one it CONTINUES the previous token's word — and a final batch
+   * can end mid-word ("convers" now, "ion" in the next batch). Emitting
+   * batches verbatim would scatter bogus spaces through the transcript, so
+   * the trailing partial word is held back and prepended to the next batch
+   * (flushed on the finished frame, or by the safety valve). Timestamps for a
+   * carried word are approximated by its originating batch — segment-level
+   * seek tolerance, not word-level.
    */
-  private emitTokens(tokens: readonly SonioxTokenT[], isFinal: boolean): void {
+  private finalCarry: { text: string; tStartMs: number; tEndMs: number } | null = null;
+
+  private emitFinalBatch(tokens: readonly SonioxTokenT[]): void {
     if (tokens.length === 0) return;
-    const text = tokens.map((t) => t.text).join('');
-    if (text.trim().length === 0) return;
+    const batchText = tokens.map((t) => t.text).join('');
+    if (batchText.length === 0) return;
     const starts = tokens.map((t) => t.start_ms).filter((v): v is number => v !== undefined);
     const ends = tokens.map((t) => t.end_ms).filter((v): v is number => v !== undefined);
     if (starts.length === 0 || ends.length === 0) return; // untimed = not speech
+    const tStartMs = this.finalCarry?.tStartMs ?? this.toMeetingMs(Math.min(...starts));
+    const tEndMs = this.toMeetingMs(Math.max(...ends));
+    const text = (this.finalCarry?.text ?? '') + batchText;
+    this.finalCarry = null;
+
+    let emitText = text;
+    let carryText = '';
+    if (!/\s$/.test(text)) {
+      const match = /^([\s\S]*\s)(\S+)$/.exec(text);
+      if (match !== null) {
+        emitText = match[1] ?? '';
+        carryText = match[2] ?? '';
+      } else {
+        emitText = ''; // single in-flight word — hold all of it
+        carryText = text;
+      }
+    }
+    if (carryText.length > 60) {
+      // Safety valve: pathological no-whitespace stream — emit rather than hoard.
+      emitText = text;
+      carryText = '';
+    }
+    if (carryText.length > 0) this.finalCarry = { text: carryText, tStartMs, tEndMs };
+    const trimmed = emitText.trim();
+    if (trimmed.length === 0) return;
+    this.emitSegment({ channel: this.channel, text: trimmed, isFinal: true, tStartMs, tEndMs });
+  }
+
+  private flushFinalCarry(): void {
+    const carry = this.finalCarry;
+    this.finalCarry = null;
+    if (carry === null || carry.text.trim().length === 0) return;
     this.emitSegment({
       channel: this.channel,
-      text: text.trim(),
-      isFinal,
+      text: carry.text.trim(),
+      isFinal: true,
+      tStartMs: carry.tStartMs,
+      tEndMs: carry.tEndMs,
+    });
+  }
+
+  /** Non-finals are a rolling hypothesis replacing the previous interim. */
+  private emitInterim(tokens: readonly SonioxTokenT[]): void {
+    if (tokens.length === 0) return;
+    const text = tokens.map((t) => t.text).join('').trim();
+    if (text.length === 0) return;
+    const starts = tokens.map((t) => t.start_ms).filter((v): v is number => v !== undefined);
+    const ends = tokens.map((t) => t.end_ms).filter((v): v is number => v !== undefined);
+    if (starts.length === 0 || ends.length === 0) return;
+    this.emitSegment({
+      channel: this.channel,
+      text,
+      isFinal: false,
       tStartMs: this.toMeetingMs(Math.min(...starts)),
       tEndMs: this.toMeetingMs(Math.max(...ends)),
     });

@@ -74,7 +74,7 @@ describe('SonioxProvider', () => {
     }
   });
 
-  it('aggregates token batches: finals once, non-finals as a rolling interim', async () => {
+  it('aggregates token batches: finals once (trailing word carried), rolling interims', async () => {
     const { server, session, segments } = await startSession();
     await waitUntil(() => server.connections.length === 2, 'both channel sockets');
 
@@ -87,7 +87,7 @@ describe('SonioxProvider', () => {
       JSON.stringify({
         tokens: [
           token('카카오', 100, 400, true),
-          token(' 미팅은', 400, 700, true),
+          token(' 미팅은', 400, 700, true), // may continue mid-word → held back
           token(' on', 700, 850, false),
           token('boarding', 850, 950, false),
         ],
@@ -97,7 +97,7 @@ describe('SonioxProvider', () => {
     await waitUntil(() => segments.length === 2, 'final + interim segments');
     expect(segments[0]).toEqual({
       channel: 'mic',
-      text: '카카오 미팅은',
+      text: '카카오',
       isFinal: true,
       tStartMs: 100,
       tEndMs: 700,
@@ -110,10 +110,16 @@ describe('SonioxProvider', () => {
       tEndMs: 950,
     });
 
-    mic.ws.send(JSON.stringify({ tokens: [], final_audio_proc_ms: 950 }));
-    mic.ws.send(JSON.stringify({ finished: true })); // ignored, no crash
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(segments).toHaveLength(2);
+    // A later batch completing the word joins seamlessly: 미팅은 + 요 → 미팅은요.
+    mic.ws.send(
+      JSON.stringify({ tokens: [token('요 시작', 700, 1200, true)], final_audio_proc_ms: 1200 }),
+    );
+    await waitUntil(() => segments.length === 3, 'carried word completed');
+    expect(segments[2]).toMatchObject({ text: '미팅은요', isFinal: true });
+
+    mic.ws.send(JSON.stringify({ finished: true })); // flushes the held '시작'
+    await waitUntil(() => segments.length === 4, 'carry flushed on finished');
+    expect(segments[3]).toMatchObject({ text: '시작', isFinal: true });
   });
 
   it('treats in-stream auth errors as fatal, reported once', async () => {
@@ -169,6 +175,10 @@ describe('SonioxProvider', () => {
     }
     session.sendAudio('mic', pcmMs(100));
     await session.stop();
-    expect(segments.filter((s) => s.text === '마지막 final bit' && s.isFinal)).toHaveLength(2);
+    // Each channel: '마지막 final' emitted from the batch, 'bit' flushed by finished.
+    for (const channel of ['mic', 'system'] as const) {
+      const finals = segments.filter((s) => s.channel === channel && s.isFinal);
+      expect(finals.map((s) => s.text).join(' ')).toBe('마지막 final bit');
+    }
   });
 });
