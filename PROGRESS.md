@@ -12,7 +12,7 @@
 | Phase | Status |
 |---|---|
 | P0 — Audio capture spike | ✅ APPROVED (2026-07-23) |
-| P1 — Streaming transcript + ASR bake-off | 🔨 in progress |
+| P1 — Streaming transcript + ASR bake-off | 🔶 issues complete, UNVERIFIED — Dylan verifies on his next real Korean + English calls (not blocking) |
 | P2 — Calendar + popup | ⬜ not started |
 | P3 — Summary + attendee memory + library | ⬜ not started |
 | P4 — MCP server | ⬜ not started |
